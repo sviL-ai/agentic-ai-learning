@@ -1,0 +1,21 @@
+[project]
+name = "d6-camel-oasis"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Sreevidya", email = "sreevidya.a@ileafsolutions.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "camel-oasis>=0.2.6",
+    "matplotlib>=3.11.2",
+    "tavily-python>=0.8.5",
+]
+
+[project.scripts]
+d6-camel-oasis = "d6_camel_oasis:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
