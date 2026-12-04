@@ -72,4 +72,4 @@ LangSmith tracing is enabled through the environment variables above. A full run
 
 ## Demo
 
-![](video/Demo.mp4)
+[Demo video](video/Demo.mp4)
