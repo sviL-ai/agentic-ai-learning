@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Company brief agent</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 16px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .bar input { flex: 1; min-width: 180px; padding: 6px; }
+  #log { border: 1px solid #ccc; border-radius: 8px; height: 60vh; overflow-y: auto; padding: 8px; }
+  .m { margin: 6px 0; padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; }
+  .user { background: #e8f0fe; }
+  .bot { background: #f1f3f4; }
+  .brief { background: #fff8e1; border: 1px solid #f0d98c; }
+  .step { color: #666; font-size: 0.9em; padding: 2px 10px; }
+  .err { background: #fdecea; color: #b71c1c; }
+  #row { display: flex; gap: 8px; margin-top: 8px; }
+  #msg { flex: 1; padding: 8px; }
+</style>
+</head>
+<body>
+<h2>Company brief agent</h2>
+<div class="bar">
+  <input id="key" type="password" placeholder="API key">
+  <span>Thread: <code id="thread"></code></span>
+  <button id="new">New thread</button>
+</div>
+<div id="log"></div>
+<div id="row">
+  <input id="msg" placeholder="e.g. Give me a brief on Infosys">
+  <button id="send">Send</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const keyEl = $('key'), log = $('log'), input = $('msg'), sendBtn = $('send'), threadEl = $('thread');
+keyEl.value = localStorage.getItem('apiKey') || '';
+let threadId = localStorage.getItem('threadId') || '';
+
+const headers = () => ({ 'Content-Type': 'application/json', 'X-API-Key': keyEl.value.trim() });
+const showThread = () => { threadEl.textContent = threadId || '(none)'; };
+
+function add(cls, text) {
+  const d = document.createElement('div');
+  d.className = 'm ' + cls;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+async function newThread() {
+  const r = await fetch('/threads', { method: 'POST', headers: headers() });
+  if (!r.ok) { add('err', 'Could not create thread (' + r.status + '). Check the API key.'); return false; }
+  threadId = (await r.json()).thread_id;
+  localStorage.setItem('threadId', threadId);
+  log.innerHTML = '';
+  showThread();
+  return true;
+}
+
+async function loadHistory() {
+  showThread();
+  if (!threadId || !keyEl.value.trim()) return;
+  const r = await fetch('/threads/' + threadId + '/history', { headers: headers() });
+  if (!r.ok) return;
+  const h = await r.json();
+  log.innerHTML = '';
+  h.messages.forEach(m => add(m.role === 'human' ? 'user' : 'bot', m.content));
+  if (h.brief) add('brief', h.brief);
+}
+
+async function send() {
+  const text = input.value.trim();
+  if (!text) return;
+  if (!keyEl.value.trim()) { add('err', 'Enter the API key first.'); return; }
+  localStorage.setItem('apiKey', keyEl.value.trim());
+  if (!threadId && !(await newThread())) return;
+  input.value = '';
+  sendBtn.disabled = true;
+  add('user', text);
+  let bot = null;
+  try {
+    const r = await fetch('/threads/' + threadId + '/stream', {
+      method: 'POST', headers: headers(), body: JSON.stringify({ message: text })
+    });
+    if (!r.ok) { add('err', 'Error ' + r.status); return; }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (!chunk.startsWith('data: ')) continue;
+        const ev = JSON.parse(chunk.slice(6));
+        if (ev.type === 'token') {
+          if (!bot) bot = add('bot', '');
+          bot.textContent += ev.text;
+        } else if (ev.type === 'step') add('step', '· ' + ev.text);
+        else if (ev.type === 'error') add('err', ev.text);
+        else if (ev.type === 'done') {
+          if (ev.brief) add('brief', ev.brief);
+          add('step', 'done in ' + ev.elapsed_s + 's');
+        }
+      }
+    }
+  } catch (e) {
+    add('err', 'Request failed: ' + e);
+  } finally {
+    sendBtn.disabled = false;
+  }
+}
+
+sendBtn.onclick = send;
+input.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+$('new').onclick = newThread;
+window.addEventListener('load', loadHistory);
+</script>
+</body>
+</html>

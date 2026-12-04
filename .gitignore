@@ -7,3 +7,4 @@ chroma_db/
 checkpoints.db*
 outbox.jsonl
 /p5-crewai-team/results/
+log/
