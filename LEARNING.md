@@ -57,7 +57,7 @@
 | **LLMToolEmulator** | You want to test the agent without real tools (cost, side effects, or tools not built yet). An LLM fakes the tool outputs. | Development and CI: prototyping flows before backend APIs exist, or safely testing agents that would otherwise send or delete things. |
 
 
-### Date: 19/11/20206
+### Date: 19/11/2026
 
 ## Multi-agent patterns
 
@@ -80,3 +80,18 @@ In a swarm there is no central controller: each agent has handoff tools to its p
 ### Custom workflow
 
 A custom workflow is a graph you draw yourself, with fixed edges for the steps you already know and LLM or agent steps only where judgement is needed, so no model decides the order. Use it when the process is known in advance and some steps must always happen, such as an approval, because an edge cannot be skipped the way a prompted step can. Example: the p3 pipeline: retrieve case studies and proposals, grade them, rewrite the query if needed, generate a draft, interrupt for human approval, then send the email. An agent loop can still live inside one node. Why not subagents as tools: an LLM-routed main agent could decide to skip the approval step, while a graph edge guarantees it.
+
+
+### Date: 07/12/2026
+## Flowise chatflow to LangGraph mapping
+ 
+| Flowise component | Flowise config | LangChain / LangGraph replacement | Notes / no clean replacement |
+|---|---|---|---|
+| Model: `chatGoogleGenerativeAI_0` | `gemini-3-flash-preview` | `ChatGoogleGenerativeAI` (`langchain-google-genai`), or `ChatOpenAI` via the LLM gateway | Preview model name, pin a stable one |
+| Embeddings: `googleGenerativeAiEmbeddings_0` | `gemini-embedding-001` | `GoogleGenerativeAIEmbeddings` | Used only by Web Browser, nothing persisted |
+| Agent: `toolAgent_0` | Tool Agent; tools: Exa Search, Web Browser; `maxIterations` empty; streaming off; no chat prompt template | `create_react_agent` or `StateGraph` (agent node, `ToolNode`, conditional edge) | Set `recursion_limit` explicitly |
+| System prompt | LEXI master prompt in `systemMessage` | Prompt file loaded as `prompt=` | Case-intake rule ("Case Details -" / "Updated Case Details -") should become an `active_case` state field plus a router node |
+| Memory: `bufferMemory_0` | Buffer Memory, in-process, `sessionId` empty (taken from request), `memoryKey` = `chat_history` | Checkpointer (`MemorySaver` dev, `PostgresSaver` prod), keyed by `thread_id` | Existing sessions are not portable |
+| Cache: `inMemoryCache_0` | In-memory LLM cache | `set_llm_cache(InMemoryCache())` | Per process |
+| Tool: `exaSearch_0` | All options empty (defaults) | `ExaSearchResults` (`langchain-exa`) | Same defaults, same results |
+| Tool: `webBrowser_0` | Uses chat model + embeddings | Custom `@tool`: fetch, extract text (`trafilatura`, `pypdf`), chunk, embed, top-k | **No maintained equivalent**, build custom |
